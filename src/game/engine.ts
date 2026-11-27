@@ -506,7 +506,19 @@ export function stepGame(
         const sx = x + sdx;
         const sy = y + sdy;
 
+        // Only turn inward toward the wall-hand if rounding a wall corner (wall diagonally behind wall-hand),
+        // otherwise fly straight until hitting a wall so enemies patrol room perimeters instead of spinning in 2x2 loops.
+        const bx = x + pdx - sdx;
+        const by = y + pdy - sdy;
+        const hasBackCornerWall =
+          bx >= 0 &&
+          by >= 0 &&
+          bx < state.width &&
+          by < state.height &&
+          state.tiles[by][bx] !== TileType.EMPTY;
+
         if (
+          hasBackCornerWall &&
           px >= 0 &&
           py >= 0 &&
           px < state.width &&

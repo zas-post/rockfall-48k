@@ -362,7 +362,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-[1160px] mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        {activeTab === 'game' && (
+        <div className={activeTab === 'game' ? 'block' : 'hidden'}>
           <GameStage
             lang={activeLang}
             onToggleLanguage={handleToggleLanguage}
@@ -380,8 +380,9 @@ export default function App() {
             onHighScoreChange={handleHighScoreChange}
             onCaveCleared={handleCaveCleared}
             onRequestRewardedAd={handleRequestRewardedAd}
+            isActiveTab={activeTab === 'game'}
           />
-        )}
+        </div>
         {activeTab === 'caves' && (
           <CaveSelectView
             lang={activeLang}

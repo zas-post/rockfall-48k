@@ -58,6 +58,7 @@ interface GameStageProps {
   onHighScoreChange: (score: number) => void;
   onCaveCleared: (caveId: number) => void;
   onRequestRewardedAd: (placement: AdPlacement, onReward: () => void) => void;
+  isActiveTab?: boolean;
 }
 
 interface HudSnapshot {
@@ -103,6 +104,7 @@ export const GameStage: React.FC<GameStageProps> = ({
   onHighScoreChange,
   onCaveCleared,
   onRequestRewardedAd,
+  isActiveTab = true,
 }) => {
   const hudText = UI_TEXT[lang].hud;
   const ovText = UI_TEXT[lang].overlays;
@@ -111,6 +113,7 @@ export const GameStage: React.FC<GameStageProps> = ({
   const stateRef = useRef<GameState>(createGameState(initialCaveIndex, 0, 3, caves));
   const camRef = useRef<CameraState>(createCameraState(stateRef.current));
   const phaseRef = useRef<GamePhase>('TITLE_MENU');
+  const caveEntryScoreRef = useRef<number>(0);
 
   const activeDirRef = useRef<Direction | null>(null);
   const queuedDirRef = useRef<Direction | null>(null);
@@ -142,6 +145,9 @@ export const GameStage: React.FC<GameStageProps> = ({
 
   const highScoreRef = useRef<number>(highScore);
   highScoreRef.current = highScore;
+
+  const isActiveTabRef = useRef<boolean>(isActiveTab);
+  isActiveTabRef.current = isActiveTab;
 
   const staticRelease = isStaticReleaseMode();
   const itchBuild = isItchMode();
@@ -194,13 +200,24 @@ export const GameStage: React.FC<GameStageProps> = ({
     };
   }, [setPhaseSynced]);
 
+  // Auto-pause if user navigates to another tab (e.g. Caves, Shop, Editor)
+  useEffect(() => {
+    if (!isActiveTab && phaseRef.current === 'PLAYING') {
+      activeDirRef.current = null;
+      queuedDirRef.current = null;
+      shiftHeldRef.current = false;
+      setPhaseSynced('PAUSED');
+    }
+  }, [isActiveTab, setPhaseSynced]);
+
   const loadCave = useCallback(
     (
       caveIndex: number,
       keepScore: number,
       keepLives: number,
       nextPhase: GamePhase,
-      applyRunBoosters: boolean = false
+      applyRunBoosters: boolean = false,
+      preserveEntryScore: boolean = false
     ) => {
       const bonusLife = applyRunBoosters && startExtraLife ? 1 : 0;
       const bonusTime = applyRunBoosters && startExtraTime ? 30 : 0;
@@ -214,10 +231,14 @@ export const GameStage: React.FC<GameStageProps> = ({
       if (applyRunBoosters && (startExtraLife || startExtraTime)) {
         onConsumeBoosters();
       }
+      if (!preserveEntryScore) {
+        caveEntryScoreRef.current = keepScore;
+      }
       stateRef.current = nextState;
       camRef.current = createCameraState(nextState);
       activeDirRef.current = null;
       queuedDirRef.current = null;
+      shiftHeldRef.current = false;
       setTimeBoostUsedInCave(false);
       setSubmitStatus('');
       setHud(extractHud(nextState));
@@ -241,7 +262,14 @@ export const GameStage: React.FC<GameStageProps> = ({
 
   const handleRestartCave = useCallback(() => {
     const cur = stateRef.current;
-    loadCave(cur.caveIndex, cur.score, Math.max(1, cur.lives), 'PLAYING', false);
+    loadCave(
+      cur.caveIndex,
+      caveEntryScoreRef.current,
+      Math.max(1, cur.lives),
+      'PLAYING',
+      false,
+      true
+    );
   }, [loadCave]);
 
   const handleFullRestart = useCallback(() => {
@@ -262,8 +290,14 @@ export const GameStage: React.FC<GameStageProps> = ({
 
   const togglePause = useCallback(() => {
     if (phaseRef.current === 'PLAYING') {
+      activeDirRef.current = null;
+      queuedDirRef.current = null;
+      shiftHeldRef.current = false;
       setPhaseSynced('PAUSED');
     } else if (phaseRef.current === 'PAUSED') {
+      activeDirRef.current = null;
+      queuedDirRef.current = null;
+      shiftHeldRef.current = false;
       setPhaseSynced('PLAYING');
     }
   }, [setPhaseSynced]);
@@ -339,6 +373,7 @@ export const GameStage: React.FC<GameStageProps> = ({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isActiveTabRef.current) return;
       if (
         document.activeElement &&
         (document.activeElement.tagName === 'INPUT' ||
@@ -403,6 +438,7 @@ export const GameStage: React.FC<GameStageProps> = ({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (!isActiveTabRef.current) return;
       if (e.key === 'Shift' || e.key === ' ') {
         shiftHeldRef.current = false;
       }
@@ -899,6 +935,7 @@ export const GameStage: React.FC<GameStageProps> = ({
             onPointerDown={() => handleTouchDir(Direction.UP)}
             onPointerUp={() => handleTouchDir(null)}
             onPointerLeave={() => handleTouchDir(null)}
+            onPointerCancel={() => handleTouchDir(null)}
             aria-label="Up"
             className="h-11 rounded-md bg-slate-800 active:bg-cyan-500 active:text-slate-950 flex items-center justify-center text-slate-200"
           >
@@ -910,6 +947,7 @@ export const GameStage: React.FC<GameStageProps> = ({
             onPointerDown={() => handleTouchDir(Direction.LEFT)}
             onPointerUp={() => handleTouchDir(null)}
             onPointerLeave={() => handleTouchDir(null)}
+            onPointerCancel={() => handleTouchDir(null)}
             aria-label="Left"
             className="h-11 rounded-md bg-slate-800 active:bg-cyan-500 active:text-slate-950 flex items-center justify-center text-slate-200"
           >
@@ -920,6 +958,7 @@ export const GameStage: React.FC<GameStageProps> = ({
             onPointerDown={() => handleTouchDir(Direction.DOWN)}
             onPointerUp={() => handleTouchDir(null)}
             onPointerLeave={() => handleTouchDir(null)}
+            onPointerCancel={() => handleTouchDir(null)}
             aria-label="Down"
             className="h-11 rounded-md bg-slate-800 active:bg-cyan-500 active:text-slate-950 flex items-center justify-center text-slate-200"
           >
@@ -930,6 +969,7 @@ export const GameStage: React.FC<GameStageProps> = ({
             onPointerDown={() => handleTouchDir(Direction.RIGHT)}
             onPointerUp={() => handleTouchDir(null)}
             onPointerLeave={() => handleTouchDir(null)}
+            onPointerCancel={() => handleTouchDir(null)}
             aria-label="Right"
             className="h-11 rounded-md bg-slate-800 active:bg-cyan-500 active:text-slate-950 flex items-center justify-center text-slate-200"
           >
